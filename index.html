@@ -1,0 +1,589 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Gastos Mensuales</title>
+
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            blue: {
+              50: '#eff6ff',
+              100: '#dbeafe',
+              200: '#bfdbfe',
+              300: '#93c5fd',
+              400: '#60a5fa',
+              500: '#3b82f6',
+              600: '#2563eb',
+              700: '#1d4ed8',
+              800: '#1e40af',
+              900: '#1e3a8a',
+            }
+          }
+        }
+      }
+    }
+  </script>
+
+  <style>
+    body { background-color: #f0f9ff; -webkit-tap-highlight-color: transparent; }
+  </style>
+</head>
+
+<body class="text-slate-800 font-sans pb-10">
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useEffect, useMemo, useState } = React;
+
+    // === DATA BASE (se reutiliza cada mes) ===
+    const baseData = [
+      { id: 1,  nombre: "Casa",         dia: 1,  monto: 1405, modo: "weekly4", pagos: [], pagado: false, fechaPagado: "", notas: "" },
+      { id: 2,  nombre: "Spotify",      dia: 1,  monto: 24,   modo: "monthly", pagos: [], pagado: false, fechaPagado: "", notas: "" },
+      { id: 3,  nombre: "National Life",dia: 3,  monto: 66,   modo: "monthly", pagos: [], pagado: false, fechaPagado: "", notas: "" },
+      { id: 4,  nombre: "Eddie Bauer",  dia: 5,  monto: 33,   modo: "monthly", pagos: [], pagado: false, fechaPagado: "", notas: "" },
+      { id: 5,  nombre: "Luz",          dia: 6,  monto: 255,  modo: "monthly", pagos: [], pagado: false, fechaPagado: "", notas: "" },
+      { id: 6,  nombre: "BoA Roja",     dia: 7,  monto: 140,  modo: "monthly", pagos: [], pagado: false, fechaPagado: "", notas: "" },
+      { id: 7,  nombre: "Oscar",        dia: 7,  monto: 225,  modo: "monthly", pagos: [], pagado: false, fechaPagado: "", notas: "" },
+      { id: 8,  nombre: "Metronet",     dia: 9,  monto: 110,  modo: "monthly", pagos: [], pagado: false, fechaPagado: "", notas: "" },
+      { id: 9,  nombre: "BoA Blanca",   dia: 10, monto: 170,  modo: "monthly", pagos: [], pagado: false, fechaPagado: "", notas: "493/170 (bal/pago)" },
+      { id: 10, nombre: "Teléfonos",    dia: 11, monto: 358,  modo: "monthly", pagos: [], pagado: false, fechaPagado: "", notas: "" },
+      { id: 11, nombre: "Capital One",  dia: 13, monto: 80,   modo: "monthly", pagos: [], pagado: false, fechaPagado: "", notas: "" },
+      { id: 12, nombre: "BoA Azul",     dia: 16, monto: 155,  modo: "monthly", pagos: [], pagado: false, fechaPagado: "", notas: "" },
+      { id: 13, nombre: "Home Depot",   dia: 16, monto: 45,   modo: "monthly", pagos: [], pagado: false, fechaPagado: "", notas: "" },
+      { id: 14, nombre: "Kair Fair",    dia: 17, monto: 55,   modo: "monthly", pagos: [], pagado: false, fechaPagado: "", notas: "" },
+      { id: 15, nombre: "Carter's",     dia: 18, monto: 16,   modo: "monthly", pagos: [], pagado: false, fechaPagado: "", notas: "" },
+      { id: 16, nombre: "Apple",        dia: 18, monto: 30,   modo: "monthly", pagos: [], pagado: false, fechaPagado: "", notas: "" },
+      { id: 17, nombre: "Seg. Carros",  dia: 20, monto: 490,  modo: "monthly", pagos: [], pagado: false, fechaPagado: "", notas: "" },
+      { id: 18, nombre: "City",         dia: 21, monto: 24,   modo: "monthly", pagos: [], pagado: false, fechaPagado: "", notas: "" },
+      { id: 19, nombre: "Quicksilver",  dia: 21, monto: 29,   modo: "monthly", pagos: [], pagado: false, fechaPagado: "", notas: "" },
+      { id: 20, nombre: "Agua",         dia: 22, monto: 272,  modo: "monthly", pagos: [], pagado: false, fechaPagado: "", notas: "" },
+      { id: 21, nombre: "Best Buy",     dia: 23, monto: 75,   modo: "monthly", pagos: [], pagado: false, fechaPagado: "", notas: "" },
+      { id: 22, nombre: "Impuestos",    dia: 23, monto: 250,  modo: "monthly", pagos: [], pagado: false, fechaPagado: "", notas: "" },
+      { id: 23, nombre: "Petal",        dia: 26, monto: 0,    modo: "monthly", pagos: [], pagado: false, fechaPagado: "", notas: "Monto no indicado" },
+
+      // ✅ Tacoma (editable). Pon tu día y monto cuando quieras.
+      { id: 24, nombre: "Tacoma",       dia: 25, monto: 0,    modo: "weekly4", pagos: [], pagado: false, fechaPagado: "", notas: "Edita día y monto" },
+    ];
+
+    // === Helpers ===
+    const pad2 = (n) => String(n).padStart(2, "0");
+    const todayISO = () => new Date().toISOString().split("T")[0];
+
+    const ymKey = (y, m) => `misGastos-${y}-${pad2(m)}`;
+
+    const currency = (val) =>
+      new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 2 }).format(val);
+
+    const safeNum = (v) => {
+      const n = Number(v);
+      return Number.isFinite(n) ? n : 0;
+    };
+
+    const buildWeeklyPayments = (monto, prevPagos = []) => {
+      const total = safeNum(monto);
+      const part = total / 4;
+      return [1,2,3,4].map((n, idx) => ({
+        n,
+        monto: part,
+        pagado: !!prevPagos?.[idx]?.pagado,
+        fechaPagado: prevPagos?.[idx]?.fechaPagado || ""
+      }));
+    };
+
+    const normalize = (arr) => {
+      return (arr || []).map(g => {
+        const monto = safeNum(g.monto);
+        if (g.modo === "weekly4") {
+          const pagos = (Array.isArray(g.pagos) && g.pagos.length === 4)
+            ? buildWeeklyPayments(monto, g.pagos)
+            : buildWeeklyPayments(monto);
+          return { ...g, monto, pagos, pagado: false, fechaPagado: "" };
+        }
+        return { ...g, monto, pagos: [], pagado: !!g.pagado, fechaPagado: g.fechaPagado || "" };
+      });
+    };
+
+    const clearPaidState = (arr) => {
+      // al duplicar mes: todo pendiente
+      return arr.map(g => {
+        if (g.modo === "weekly4") {
+          const pagos = buildWeeklyPayments(g.monto).map(p => ({ ...p, pagado: false, fechaPagado: "" }));
+          return { ...g, pagado: false, fechaPagado: "", pagos };
+        }
+        return { ...g, pagado: false, fechaPagado: "" };
+      });
+    };
+
+    const App = () => {
+      // mes/año actual del dispositivo
+      const now = new Date();
+      const [month, setMonth] = useState(now.getMonth() + 1); // 1-12
+      const [year, setYear] = useState(now.getFullYear());
+      const [filter, setFilter] = useState("all"); // all | pending | paid
+
+      const storageKey = useMemo(() => ymKey(year, month), [year, month]);
+
+      const [gastos, setGastos] = useState(() => {
+        const saved = localStorage.getItem(ymKey(now.getFullYear(), now.getMonth()+1));
+        if (saved) return normalize(JSON.parse(saved));
+        return normalize(baseData);
+      });
+
+      // al cambiar mes/año, cargar
+      useEffect(() => {
+        const saved = localStorage.getItem(storageKey);
+        if (saved) setGastos(normalize(JSON.parse(saved)));
+        else setGastos(normalize(baseData));
+      }, [storageKey]);
+
+      // guardar automático
+      useEffect(() => {
+        localStorage.setItem(storageKey, JSON.stringify(gastos));
+      }, [gastos, storageKey]);
+
+      const dueDateISO = (dia) => {
+        const d = Number(dia);
+        if (!d || d < 1 || d > 31) return "";
+        return `${year}-${pad2(month)}-${pad2(d)}`;
+      };
+
+      const isFullyPaid = (g) => {
+        if (g.modo !== "weekly4") return !!g.pagado;
+        return Array.isArray(g.pagos) && g.pagos.length === 4 && g.pagos.every(p => p.pagado);
+      };
+
+      const paidAmountFor = (g) => {
+        const total = safeNum(g.monto);
+        if (g.modo !== "weekly4") return g.pagado ? total : 0;
+        return (g.pagos || []).filter(p => p.pagado).reduce((a, p) => a + safeNum(p.monto), 0);
+      };
+
+      const isOverdue = (g) => {
+        const d = dueDateISO(g.dia);
+        if (!d) return false;
+        return (!isFullyPaid(g) && d < todayISO());
+      };
+
+      const totalMensual = useMemo(
+        () => gastos.reduce((acc, g) => acc + safeNum(g.monto), 0),
+        [gastos]
+      );
+
+      const totalPagado = useMemo(
+        () => gastos.reduce((acc, g) => acc + paidAmountFor(g), 0),
+        [gastos]
+      );
+
+      const pendiente = totalMensual - totalPagado;
+      const porcentaje = totalMensual > 0 ? Math.round((totalPagado / totalMensual) * 100) : 0;
+
+      const sorted = useMemo(() => {
+        return [...gastos].sort((a,b) => {
+          const da = Number(a.dia);
+          const db = Number(b.dia);
+          const va = Number.isFinite(da) && da > 0 ? da : 999;
+          const vb = Number.isFinite(db) && db > 0 ? db : 999;
+          if (va !== vb) return va - vb;
+          return String(a.nombre).localeCompare(String(b.nombre));
+        });
+      }, [gastos]);
+
+      const visible = useMemo(() => {
+        if (filter === "pending") return sorted.filter(g => !isFullyPaid(g));
+        if (filter === "paid") return sorted.filter(g => isFullyPaid(g));
+        return sorted;
+      }, [sorted, filter]);
+
+      const updateField = (id, field, value) => {
+        setGastos(gastos.map(g => {
+          if (g.id !== id) return g;
+
+          const next = { ...g, [field]: value };
+
+          if (field === "monto") {
+            const num = safeNum(value);
+            next.monto = num;
+            if (next.modo === "weekly4") next.pagos = buildWeeklyPayments(num, g.pagos);
+          }
+
+          if (field === "dia") {
+            // permitir vacío o 1-31
+            const n = value === "" ? "" : Math.max(1, Math.min(31, Number(value) || ""));
+            next.dia = n;
+          }
+
+          return next;
+        }));
+      };
+
+      const toggleMonthlyPaid = (id) => {
+        const today = todayISO();
+        setGastos(gastos.map(g => {
+          if (g.id !== id) return g;
+          const nextPaid = !g.pagado;
+          return { ...g, pagado: nextPaid, fechaPagado: nextPaid ? today : "" };
+        }));
+      };
+
+      const toggleWeeklyPart = (id, n) => {
+        const today = todayISO();
+        setGastos(gastos.map(g => {
+          if (g.id !== id) return g;
+          const pagos = (g.pagos || []).map(p => {
+            if (p.n !== n) return p;
+            const nextPaid = !p.pagado;
+            return { ...p, pagado: nextPaid, fechaPagado: nextPaid ? today : "" };
+          });
+          return { ...g, pagos };
+        }));
+      };
+
+      const toggleMode = (id) => {
+        setGastos(gastos.map(g => {
+          if (g.id !== id) return g;
+          const nextMode = g.modo === "monthly" ? "weekly4" : "monthly";
+
+          if (nextMode === "weekly4") {
+            return { ...g, modo: "weekly4", pagado: false, fechaPagado: "", pagos: buildWeeklyPayments(g.monto) };
+          }
+
+          // volver a mensual: si estaba completo en weekly4, marcar pagado mensual
+          const fully = Array.isArray(g.pagos) && g.pagos.length === 4 && g.pagos.every(p => p.pagado);
+          return { ...g, modo: "monthly", pagos: [], pagado: fully, fechaPagado: fully ? todayISO() : "" };
+        }));
+      };
+
+      const addGasto = () => {
+        const nextId = Math.max(...gastos.map(g => g.id)) + 1;
+        setGastos([
+          ...gastos,
+          { id: nextId, nombre: "Nuevo gasto", dia: "", monto: 0, modo: "monthly", pagos: [], pagado: false, fechaPagado: "", notas: "" }
+        ]);
+      };
+
+      const deleteGasto = (id) => {
+        if (!confirm("¿Eliminar este gasto?")) return;
+        setGastos(gastos.filter(g => g.id !== id));
+      };
+
+      // ✅ Duplicar mes: copia este mes al próximo y limpia pagos
+      const duplicateToNextMonth = () => {
+        const nextMonth = month === 12 ? 1 : month + 1;
+        const nextYear = month === 12 ? year + 1 : year;
+        const nextKey = ymKey(nextYear, nextMonth);
+
+        const payload = clearPaidState(gastos);
+        localStorage.setItem(nextKey, JSON.stringify(payload));
+
+        alert(`Listo ✅ Copié los gastos a ${nextYear}-${pad2(nextMonth)} (todo pendiente).`);
+      };
+
+      // Exportar/Importar (backup)
+      const exportJSON = async () => {
+        const payload = JSON.stringify({ year, month, gastos }, null, 2);
+        try {
+          await navigator.clipboard.writeText(payload);
+          alert("Copiado ✅ (JSON) al portapapeles. Pégalo donde quieras guardarlo.");
+        } catch {
+          // fallback: mostrar en prompt
+          prompt("Copia este JSON:", payload);
+        }
+      };
+
+      const importJSON = () => {
+        const txt = prompt("Pega aquí el JSON exportado:");
+        if (!txt) return;
+        try {
+          const parsed = JSON.parse(txt);
+          if (!parsed || !Array.isArray(parsed.gastos)) throw new Error("Formato inválido");
+          const y = Number(parsed.year) || year;
+          const m = Number(parsed.month) || month;
+
+          setYear(y);
+          setMonth(m);
+          setGastos(normalize(parsed.gastos));
+          alert("Importado ✅");
+        } catch (e) {
+          alert("No pude importar: JSON inválido.");
+        }
+      };
+
+      const resetThisMonth = () => {
+        if (!confirm("¿Restablecer este mes a los datos base?")) return;
+        localStorage.removeItem(storageKey);
+        setGastos(normalize(baseData));
+      };
+
+      // === UI Card ===
+      const GastoCard = ({ item }) => {
+        const fullyPaid = isFullyPaid(item);
+        const overdue = isOverdue(item);
+
+        const paidAmt = paidAmountFor(item);
+        const remaining = Math.max(0, safeNum(item.monto) - paidAmt);
+        const due = dueDateISO(item.dia);
+
+        return (
+          <div className={[
+              "mb-3 rounded-xl p-4 shadow-sm border-l-4 transition-all",
+              fullyPaid ? "bg-blue-50 border-blue-600 opacity-85" : "bg-white border-blue-200",
+              overdue ? "ring-2 ring-red-200" : ""
+            ].join(" ")}
+          >
+            <div className="flex items-start justify-between gap-3 mb-2">
+              <div className="flex items-start gap-3 flex-1 min-w-0">
+                {/* Check principal */}
+                <button
+                  onClick={() => item.modo === "weekly4" ? null : toggleMonthlyPaid(item.id)}
+                  title={item.modo === "weekly4" ? "Este gasto está en 4 pagos" : "Marcar pagado"}
+                  className={[
+                    "w-9 h-9 rounded-full flex items-center justify-center border-2 transition-colors shrink-0",
+                    fullyPaid ? "bg-blue-600 border-blue-600" : "bg-white border-gray-300",
+                    item.modo === "weekly4" ? "opacity-60 cursor-default" : "cursor-pointer"
+                  ].join(" ")}
+                >
+                  {fullyPaid && <span className="text-white font-bold text-sm">✓</span>}
+                </button>
+
+                <div className="flex flex-col min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <input
+                      value={item.nombre}
+                      onChange={(e) => updateField(item.id, "nombre", e.target.value)}
+                      className={[
+                        "font-bold text-lg leading-tight truncate bg-transparent outline-none",
+                        fullyPaid ? "text-blue-900 line-through" : "text-gray-800"
+                      ].join(" ")}
+                    />
+
+                    {overdue && !fullyPaid && (
+                      <span className="text-[11px] bg-red-100 text-red-700 px-2 py-1 rounded-full">
+                        Vencido
+                      </span>
+                    )}
+
+                    {item.modo === "weekly4" ? (
+                      <span className="text-[11px] bg-blue-100 text-blue-800 px-2 py-1 rounded-full">
+                        4 pagos
+                      </span>
+                    ) : (
+                      <span className="text-[11px] bg-slate-100 text-slate-700 px-2 py-1 rounded-full">
+                        mensual
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="mt-1 flex items-center gap-2 text-xs text-gray-500 font-medium flex-wrap">
+                    <span>
+                      Día:
+                      <input
+                        type="number"
+                        value={item.dia}
+                        onChange={(e) => updateField(item.id, "dia", e.target.value)}
+                        className="ml-2 w-16 bg-transparent outline-none border-b border-gray-200"
+                        placeholder="?"
+                        min="1"
+                        max="31"
+                      />
+                    </span>
+                    {due && <span>• Fecha: {due}</span>}
+                    <span>• Restante: <span className="font-semibold">{currency(remaining)}</span></span>
+                  </div>
+                </div>
+              </div>
+
+              <div className="text-right shrink-0">
+                <input
+                  type="number"
+                  value={item.monto}
+                  onChange={(e) => updateField(item.id, "monto", e.target.value)}
+                  className="w-28 text-right bg-transparent font-bold text-xl text-gray-800 outline-none p-0"
+                />
+                <div className="text-[11px] text-gray-500">{currency(safeNum(item.monto))}</div>
+
+                <div className="mt-2 flex items-center justify-end gap-2">
+                  <button
+                    onClick={() => toggleMode(item.id)}
+                    className="text-[11px] px-2 py-1 rounded-full bg-white border border-blue-200 text-blue-700"
+                  >
+                    {item.modo === "weekly4" ? "A mensual" : "A 4 pagos"}
+                  </button>
+                  <button
+                    onClick={() => deleteGasto(item.id)}
+                    className="text-[11px] px-2 py-1 rounded-full bg-white border border-slate-200 text-slate-500"
+                    title="Eliminar"
+                  >
+                    ✕
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {/* Pagos semanales */}
+            {item.modo === "weekly4" && (
+              <div className="pl-12 mt-2">
+                <div className="text-xs text-gray-500 mb-2">
+                  Marca cada pago. (Aprox: <span className="font-semibold">{currency(safeNum(item.monto)/4)}</span>)
+                </div>
+
+                <div className="grid grid-cols-2 gap-2">
+                  {(item.pagos || []).map(p => (
+                    <button
+                      key={p.n}
+                      onClick={() => toggleWeeklyPart(item.id, p.n)}
+                      className={[
+                        "flex items-center justify-between px-3 py-2 rounded-lg border text-sm",
+                        p.pagado ? "bg-blue-50 border-blue-400 text-blue-900" : "bg-white border-slate-200 text-slate-700"
+                      ].join(" ")}
+                    >
+                      <span>Pago {p.n}</span>
+                      <span className="font-semibold">{currency(safeNum(p.monto))}</span>
+                    </button>
+                  ))}
+                </div>
+
+                <div className="mt-2 text-[11px] text-gray-500">
+                  Pagado: <span className="font-semibold">{currency(paidAmt)}</span>
+                  {" "}• Restante: <span className="font-semibold">{currency(Math.max(0, safeNum(item.monto) - paidAmt))}</span>
+                </div>
+              </div>
+            )}
+
+            {/* Notas */}
+            <div className="pl-12 pt-3 mt-3 border-t border-gray-100 flex gap-2 items-center">
+              <input
+                type="text"
+                value={item.notas}
+                placeholder="Agregar nota..."
+                onChange={(e) => updateField(item.id, "notas", e.target.value)}
+                className="w-full text-sm text-gray-600 bg-transparent outline-none placeholder-gray-300"
+              />
+
+              {item.modo === "monthly" && item.pagado && (
+                <span className="text-xs bg-blue-100 text-blue-700 px-2 py-1 rounded-full whitespace-nowrap">
+                  Pagado: {item.fechaPagado}
+                </span>
+              )}
+            </div>
+          </div>
+        );
+      };
+
+      return (
+        <div className="min-h-screen bg-blue-50/50">
+
+          {/* Header */}
+          <div className="sticky top-0 z-10 bg-white/95 backdrop-blur-md shadow-sm border-b border-blue-100 px-4 py-4">
+            <div className="flex items-center justify-between gap-3 mb-2">
+              <div className="min-w-0">
+                <h1 className="text-xl font-bold text-blue-900 truncate">Gastos Mensuales</h1>
+                <div className="mt-1 flex items-center gap-2 flex-wrap">
+                  <select
+                    value={month}
+                    onChange={(e) => setMonth(Number(e.target.value))}
+                    className="text-xs px-2 py-1 rounded-md border border-blue-200 bg-white"
+                  >
+                    {[1,2,3,4,5,6,7,8,9,10,11,12].map(m => (
+                      <option key={m} value={m}>Mes {m}</option>
+                    ))}
+                  </select>
+
+                  <input
+                    type="number"
+                    value={year}
+                    onChange={(e) => setYear(Number(e.target.value) || year)}
+                    className="text-xs w-24 px-2 py-1 rounded-md border border-blue-200 bg-white"
+                  />
+
+                  <div className="flex items-center gap-2">
+                    <button
+                      onClick={() => setFilter("all")}
+                      className={`text-xs px-2 py-1 rounded-full border ${filter==="all" ? "bg-blue-600 text-white border-blue-600" : "bg-white text-blue-700 border-blue-200"}`}
+                    >
+                      Todos
+                    </button>
+                    <button
+                      onClick={() => setFilter("pending")}
+                      className={`text-xs px-2 py-1 rounded-full border ${filter==="pending" ? "bg-blue-600 text-white border-blue-600" : "bg-white text-blue-700 border-blue-200"}`}
+                    >
+                      Pendientes
+                    </button>
+                    <button
+                      onClick={() => setFilter("paid")}
+                      className={`text-xs px-2 py-1 rounded-full border ${filter==="paid" ? "bg-blue-600 text-white border-blue-600" : "bg-white text-blue-700 border-blue-200"}`}
+                    >
+                      Pagados
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <div className="text-right shrink-0">
+                <div className="text-sm text-gray-500">Pendiente:</div>
+                <div className="font-bold text-blue-600 text-lg">{currency(pendiente)}</div>
+              </div>
+            </div>
+
+            {/* Progreso */}
+            <div className="relative h-6 bg-blue-100 rounded-full overflow-hidden w-full">
+              <div className="absolute top-0 left-0 h-full bg-blue-600 transition-all duration-500" style={{ width: `${porcentaje}%` }}></div>
+              <div className="absolute top-0 left-0 w-full h-full flex items-center justify-center text-xs font-bold text-blue-900 drop-shadow-sm">
+                {porcentaje}% Pagado ({currency(totalPagado)})
+              </div>
+            </div>
+
+            {/* Acciones */}
+            <div className="mt-3 flex items-center gap-2 flex-wrap">
+              <button onClick={addGasto} className="text-xs px-3 py-2 rounded-lg bg-blue-600 text-white">
+                + Agregar gasto
+              </button>
+
+              <button onClick={duplicateToNextMonth} className="text-xs px-3 py-2 rounded-lg bg-white border border-blue-200 text-blue-700">
+                Duplicar mes
+              </button>
+
+              <button onClick={exportJSON} className="text-xs px-3 py-2 rounded-lg bg-white border border-blue-200 text-blue-700">
+                Exportar
+              </button>
+
+              <button onClick={importJSON} className="text-xs px-3 py-2 rounded-lg bg-white border border-blue-200 text-blue-700">
+                Importar
+              </button>
+
+              <button onClick={resetThisMonth} className="text-xs px-3 py-2 rounded-lg bg-white border border-slate-200 text-slate-600">
+                Restablecer mes
+              </button>
+            </div>
+          </div>
+
+          {/* Lista */}
+          <div className="p-4 max-w-2xl mx-auto">
+            {visible.map(g => <GastoCard key={g.id} item={g} />)}
+            {visible.length === 0 && (
+              <div className="text-center text-sm text-gray-500 py-10">
+                No hay elementos en este filtro.
+              </div>
+            )}
+          </div>
+
+          <div className="p-4 text-center pb-12 text-[11px] text-gray-500">
+            Se guarda automáticamente por mes en este navegador (localStorage).
+          </div>
+        </div>
+      );
+    };
+
+    const root = ReactDOM.createRoot(document.getElementById("root"));
+    root.render(<App />);
+  </script>
+</body>
+</html>
